@@ -14,7 +14,9 @@ MCP Chat is a command-line interface application that enables interactive chat c
 1. Create or edit the `.env` file in the project root and verify that the following variables are set correctly:
 
 ```
+CLAUDE_MODEL="claude-sonnet-5-5"  # Claude model to use
 ANTHROPIC_API_KEY=""  # Enter your Anthropic API secret key
+USE_UV=1  # Set to 0 if you are not using uv
 ```
 
 ### Step 2: Install dependencies
@@ -99,12 +101,17 @@ Commands will auto-complete when you press Tab.
 
 Edit the `mcp_server.py` file to add new documents to the `docs` dictionary.
 
-### Implementing MCP Features
+### MCP Features
 
-To fully implement the MCP features:
+The server in `mcp_server.py` provides:
 
-1. Complete the TODOs in `mcp_server.py`
-2. Implement the missing functionality in `mcp_client.py`
+- **Tools:** `read_doc_contents` and `edit_document`
+- **Resources:** `docs://documents` and `docs://documents/{doc_id}`
+- **Prompts:** `format`, which rewrites a document in Markdown
+
+Still to do: a prompt that summarizes a document.
+
+Documents are kept in memory, so edits are lost when the app closes.
 
 ### Linting and Typing Check
 
