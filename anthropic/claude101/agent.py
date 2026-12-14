@@ -4,6 +4,8 @@ from dotenv import load_dotenv
 load_dotenv(".env.local")  # loads ANTHROPIC_API_KEY
 client = anthropic.Anthropic()
 
+
+
 # The tools array tells Claude what's available:
 # a name, a description, and a JSON schema for the inputs.
 tools = [
