@@ -106,10 +106,10 @@ Replace the hello-world agent, keeping `run(claim_id, thread_id)` as its one ent
 
 Success criteria:
 
-- [ ] With a stub model, tests cover an approval that is paid, one over $1,000 that stays unpaid even when the agent tries to pay, a decline and a referral
-- [ ] With a stub model, a failed run returns its claim to waiting and the next claim still runs
-- [ ] A test confirms the tools take no claim id and none of them signs off
-- [ ] Steps can be read from the API while a run is still going
+- [x] With a stub model, tests cover an approval that is paid, one over $1,000 that stays unpaid even when the agent tries to pay, a decline and a referral
+- [x] With a stub model, a failed run returns its claim to waiting and the next claim still runs
+- [x] A test confirms the tools take no claim id and none of them signs off
+- [x] Steps can be read from the API while a run is still going
 - [ ] With the real model, `uv run -m agent CLM-1001` records a decision with two or three sentences of reasons and a policy section
 
 ## Phase 4: The dashboard's queue and instructions

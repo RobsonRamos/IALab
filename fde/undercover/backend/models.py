@@ -141,3 +141,14 @@ class PaymentInput(BaseModel):
 
 class SignOffInput(BaseModel):
     handler_id: str
+
+
+class StepInput(BaseModel):
+    kind: Literal["message", "tool_call", "tool_result", "error"]
+    name: str
+    content: str
+
+
+class Step(StepInput):
+    step_id: int
+    created_at: str

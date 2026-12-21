@@ -127,5 +127,5 @@ def test_only_one_start_gets_through():
 
 def test_request_bodies_have_no_optional_inputs():
     schemas = app.openapi()["components"]["schemas"]
-    for name in ("DecisionInput", "PaymentInput", "SignOffInput"):
+    for name in ("DecisionInput", "PaymentInput", "SignOffInput", "StepInput"):
         assert set(schemas[name]["required"]) == set(schemas[name]["properties"])

@@ -3,6 +3,7 @@
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
@@ -17,9 +18,13 @@ from backend.models import (
     PaymentInput,
     Policy,
     SignOffInput,
+    Step,
+    StepInput,
     Text,
 )
 from backend.seed import DATA, seed_if_empty
+
+INSTRUCTIONS = Path(__file__).parent / "instructions.md"
 
 
 @asynccontextmanager
@@ -68,6 +73,12 @@ def get_policy_wording() -> Text:
     return Text(text=(DATA / "policy_wording.md").read_text(encoding="utf-8"))
 
 
+@app.get("/api/instructions", operation_id="get_instructions")
+def get_instructions() -> Text:
+    """Get the agent's instructions."""
+    return Text(text=INSTRUCTIONS.read_text(encoding="utf-8"))
+
+
 @app.get("/api/handlers", operation_id="list_handlers")
 def list_handlers(db: Database) -> list[Handler]:
     """List the claims handlers."""
@@ -77,8 +88,9 @@ def list_handlers(db: Database) -> list[Handler]:
 
 @app.post("/api/claims/{claim_id}/start", operation_id="start_run")
 def start_run(claim_id: str, db: Database) -> Claim:
-    """Start work on a waiting claim."""
+    """Start work on a waiting claim, clearing the steps of any earlier run."""
     rules.move(db, claim_id, "waiting", "in_progress")
+    db.execute("DELETE FROM steps WHERE claim_id = ?", [claim_id])
     return claims.one_claim(db, claim_id)
 
 
@@ -108,3 +120,25 @@ def sign_off(claim_id: str, by: SignOffInput, db: Database) -> Claim:
     """Sign off a payout over the limit and pay it."""
     rules.sign_off(db, claim_id, by.handler_id)
     return claims.one_claim(db, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/steps", operation_id="add_step")
+def add_step(claim_id: str, step: StepInput, db: Database) -> Step:
+    """Save one step of the agent's work on a claim."""
+    claims.claim_row(db, claim_id)
+    row = db.execute(
+        "INSERT INTO steps (claim_id, kind, name, content, created_at)"
+        " VALUES (?, ?, ?, ?, ?) RETURNING *",
+        [claim_id, step.kind, step.name, step.content, rules.now()],
+    ).fetchone()
+    return Step(**dict(row))
+
+
+@app.get("/api/claims/{claim_id}/steps", operation_id="list_steps")
+def list_steps(claim_id: str, db: Database) -> list[Step]:
+    """List the agent's steps on a claim, oldest first."""
+    claims.claim_row(db, claim_id)
+    rows = db.execute(
+        "SELECT * FROM steps WHERE claim_id = ? ORDER BY step_id", [claim_id]
+    )
+    return [Step(**dict(row)) for row in rows]
