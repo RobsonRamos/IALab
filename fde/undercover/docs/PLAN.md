@@ -130,10 +130,10 @@ The decisions in this sketch are made up.
 
 Success criteria:
 
-- [ ] Component tests cover the four states, the counts and a backend that is down
-- [ ] In the browser, the queue lists 25 claims and a state changed through the API appears within about 2 seconds without a reload
-- [ ] In the browser, the instructions match `GET /api/instructions` and can't be edited
-- [ ] Screenshots in light and dark mode, at desktop and phone widths, follow `docs/BRAND.md`
+- [x] Component tests cover the four states, the counts and a backend that is down
+- [x] In the browser, the queue lists 25 claims and a state changed through the API appears within about 2 seconds without a reload
+- [x] In the browser, the instructions match `GET /api/instructions` and can't be edited
+- [x] Screenshots in light and dark mode, at desktop and phone widths, follow `docs/BRAND.md`
 
 ## Phase 5: The claim page and sign-off
 
@@ -144,10 +144,10 @@ Success criteria:
 
 Success criteria:
 
-- [ ] Component tests cover a claim in each state and a refused sign-off
-- [ ] In the browser, steps appear one by one during a real agent run
-- [ ] In the browser, signing off moves the claim to decided and shows the payment and the handler
-- [ ] The page works by keyboard alone, and the browser console has no errors
+- [x] Component tests cover a claim in each state and a refused sign-off
+- [x] In the browser, steps appear one by one during a real agent run
+- [x] In the browser, signing off moves the claim to decided and shows the payment and the handler
+- [x] The page works by keyboard alone, and the browser console has no errors
 
 ## Phase 6: End to end, and the full queue
 
