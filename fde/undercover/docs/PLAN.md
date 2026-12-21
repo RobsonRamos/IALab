@@ -88,12 +88,12 @@ Build the rules before the agent exists, so they are proven without a model.
 
 Success criteria:
 
-- [ ] Tests cover each arrow in the state diagram and refuse the moves that aren't on it
-- [ ] An approval of $1,000.00 can be paid at once; one of $1,000.01 waits for sign-off
-- [ ] Paying a claim that waits for sign-off returns 409 and records no payment
-- [ ] After sign-off the claim is decided, with one payment and the handler's name
-- [ ] A second payment, a wrong amount and a payment on a declined claim each return 409
-- [ ] Starting a claim twice at once lets only one run through
+- [x] Tests cover each arrow in the state diagram and refuse the moves that aren't on it
+- [x] An approval of $1,000.00 can be paid at once; one of $1,000.01 waits for sign-off
+- [x] Paying a claim that waits for sign-off returns 409 and records no payment
+- [x] After sign-off the claim is decided, with one payment and the handler's name
+- [x] A second payment, a wrong amount and a payment on a declined claim each return 409
+- [x] Starting a claim twice at once lets only one run through
 
 ## Phase 3: The UnderCover Agent
 

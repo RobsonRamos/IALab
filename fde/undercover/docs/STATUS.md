@@ -2,7 +2,7 @@
 
 The pilot is being built from `docs/PLAN.md`.
 
-- `backend/`: the claims in SQLite and the operations that read them
+- `backend/`: the claims in SQLite, the operations that read them, and the rules for decisions, sign-off and payment
 - `agent/`: a hello-world agent with one tool that calls the health route
 - `dashboard/`: one page that shows whether the backend is up
 - `e2e/`: one test of that page

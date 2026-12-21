@@ -1,8 +1,8 @@
 """The shapes the API takes and returns."""
 
-from typing import Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 Status = Literal["waiting", "in_progress", "waiting_for_sign_off", "decided"]
 
@@ -110,3 +110,34 @@ class Handler(BaseModel):
 
 class Text(BaseModel):
     text: str
+
+
+Money = Annotated[
+    float,
+    Field(ge=0, allow_inf_nan=False),
+    AfterValidator(lambda amount: round(amount, 2)),
+]
+
+
+class DecisionInput(BaseModel):
+    decision: Literal["approve", "decline", "refer"]
+    payout: Money
+    reasons: str = Field(min_length=1)
+    policy_section: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def payout_fits_decision(self) -> Self:
+        """Only an approval pays."""
+        if (self.decision == "approve") != (self.payout > 0):
+            raise ValueError(
+                "An approval needs a payout above zero. Others need a payout of zero."
+            )
+        return self
+
+
+class PaymentInput(BaseModel):
+    amount: Money
+
+
+class SignOffInput(BaseModel):
+    handler_id: str
