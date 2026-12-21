@@ -157,9 +157,9 @@ Success criteria:
 
 Success criteria:
 
-- [ ] A Playwright test follows a claim from waiting, through its steps, to sign-off and payment
-- [ ] A Playwright test shows that a blocked payment stays unpaid on the claim page
-- [ ] Running `npm run e2e` leaves `backend/undercover.db` unchanged
+- [x] A Playwright test follows a claim from waiting, through its steps, to sign-off and payment
+- [x] A Playwright test shows that a blocked payment stays unpaid on the claim page
+- [x] Running `npm run e2e` leaves `backend/undercover.db` unchanged
 - [ ] After `uv run -m backend.seed`, `uv run -m agent` leaves no claim waiting or in progress, and no payment over $1,000 without a sign-off
 - [ ] `npm run check` passes, with no rule or threshold loosened
 

@@ -1,11 +1,11 @@
 # Status
 
-The pilot is being built from `docs/PLAN.md`.
+The pilot in `docs/PLAN.md` is built. Still to do: a run of the whole queue on the default model, which needs credit on the OpenRouter account.
 
 - `backend/`: the claims in SQLite, the operations that read them, and the rules for decisions, sign-off and payment
 - `agent/`: the UnderCover Agent, which reads a claim, decides it, pays it and saves its steps. Its instructions are in `backend/instructions.md`
-- `dashboard/`: one page that shows whether the backend is up
-- `e2e/`: one test of that page
+- `dashboard/`: the queue, each claim with its decision, agent steps and sign-off, and the agent's instructions. Pages refresh every two seconds
+- `e2e/`: Playwright tests of sign-off, a blocked payment and the instructions, on their own ports and database
 
 ## Commands
 
