@@ -1,0 +1,28 @@
+# Runs UnderCover's checks when a commit touches fde/undercover.
+# Keep in step with fde/undercover/lefthook.yml.
+glob_matcher: doublestar
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: python
+      root: fde/undercover/
+      glob: "fde/undercover/{backend,agent}/**/*.py"
+      group:
+        piped: true
+        jobs:
+          - run: uv run ruff format {staged_files}
+            stage_fixed: true
+          - run: npm run check:python
+
+    - name: typescript
+      root: fde/undercover/
+      glob:
+        - "fde/undercover/{dashboard,e2e}/**"
+        - "fde/undercover/*.config.*"
+      group:
+        piped: true
+        jobs:
+          - run: npx prettier --write -u {staged_files}
+            stage_fixed: true
+          - run: npm run check:ts
