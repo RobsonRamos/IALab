@@ -110,7 +110,7 @@ Success criteria:
 - [x] With a stub model, a failed run returns its claim to waiting and the next claim still runs
 - [x] A test confirms the tools take no claim id and none of them signs off
 - [x] Steps can be read from the API while a run is still going
-- [ ] With the real model, `uv run -m agent CLM-1001` records a decision with two or three sentences of reasons and a policy section
+- [x] With the real model, `uv run -m agent CLM-1001` records a decision with two or three sentences of reasons and a policy section
 
 ## Phase 4: The dashboard's queue and instructions
 
@@ -160,7 +160,7 @@ Success criteria:
 - [x] A Playwright test follows a claim from waiting, through its steps, to sign-off and payment
 - [x] A Playwright test shows that a blocked payment stays unpaid on the claim page
 - [x] Running `npm run e2e` leaves `backend/undercover.db` unchanged
-- [ ] After `uv run -m backend.seed`, `uv run -m agent` leaves no claim waiting or in progress, and no payment over $1,000 without a sign-off
+- [x] After `uv run -m backend.seed`, `uv run -m agent` leaves no claim waiting or in progress, and no payment over $1,000 without a sign-off
 - [x] `npm run check` passes, with no rule or threshold loosened
 
 This proves the system works, not that its decisions are right. Comparing them with the handlers' decisions means opening `data/evals/`, which `docs/PROCESS.md` reserves for when you ask.

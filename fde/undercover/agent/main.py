@@ -7,6 +7,7 @@ from typing import Any, Literal
 import httpx
 from dotenv import load_dotenv
 from langchain.agents import create_agent
+from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage
 from langchain_core.tools import BaseTool, tool
@@ -89,9 +90,11 @@ def claim_tools(claim_id: str) -> list[BaseTool]:
     return [get_claim, get_policy, get_claim_history, record_decision, pay_claim]
 
 
-def model() -> ChatOpenAI:
-    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
+def model() -> BaseChatModel:
+    """Return the model in MODEL_NAME: Claude on Anthropic, others on OpenRouter."""
     name = os.getenv("MODEL_NAME")
+    if name and name.startswith("claude-"):
+        return ChatAnthropic(model_name=name, timeout=MODEL_TIMEOUT, stop=None)
     return ChatOpenAI(
         model=name or DEFAULT_MODEL,
         base_url=OPENROUTER_BASE_URL,

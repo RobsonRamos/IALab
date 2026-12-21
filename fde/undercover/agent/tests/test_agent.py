@@ -2,8 +2,10 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
+from langchain_openai import ChatOpenAI
 
 from agent import __main__ as cli
 from agent import main
@@ -170,6 +172,18 @@ def test_named_claim_restarts_a_stopped_run(monkeypatch, capsys):
 def test_model_name(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("MODEL_NAME", raising=False)
-    assert main.model().model_name == "openai/gpt-6-luna"
+    llm = main.model()
+    assert isinstance(llm, ChatOpenAI)
+    assert llm.model_name == "openai/gpt-6-luna"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
-    assert main.model().model_name == "openrouter/free"
+    llm = main.model()
+    assert isinstance(llm, ChatOpenAI)
+    assert llm.model_name == "openrouter/free"
+
+
+def test_claude_models_run_on_anthropic(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("MODEL_NAME", "claude-opus-5-5")
+    llm = main.model()
+    assert isinstance(llm, ChatAnthropic)
+    assert llm.model == "claude-opus-5-5"
