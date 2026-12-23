@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Claim, Decision, Step } from "./types";
+import type { Claim, Decision, Run, Step } from "./types";
 
 const claim: Claim = {
   claim_id: "CLM-1",
@@ -18,6 +18,7 @@ const claim: Claim = {
   submitted_on: "2026-06-24",
   amount_claimed: 1500,
   status: "waiting",
+  attempts: 0,
   decision: null,
   incident_date: "2026-06-18",
   incident_location: "Rome, Italy",
@@ -106,8 +107,8 @@ beforeEach(() => {
     "/api/handlers": [
       { handler_id: "HND-01", name: "Dana Whitfield", role: "Handler" },
     ],
-    "/api/instructions": { text: "Decide claims." },
-    "/api/policy-wording": { text: "The wording." },
+    "/api/instructions": { queue: "Plan the run.", claim: "Decide claims." },
+    "/api/runs/current": null,
   };
   vi.stubGlobal(
     "fetch",
@@ -126,6 +127,39 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("shows a claim left for a handler", async () => {
+  show({ ...claim, status: "left_for_handler", attempts: 2 });
+  expect(
+    await screen.findByText(
+      "The agent failed on this claim twice, so it is left for a handler.",
+    ),
+  ).toBeDefined();
+  expect(screen.getAllByText("Left for handler")).toHaveLength(1);
+});
+
+it("lists the sections the agent read", async () => {
+  const section = {
+    document: "manual",
+    number: 10,
+    title: "Meals without receipts",
+    text: "Pay $35 per traveler.",
+  };
+  show({ ...claim, status: "decided", decision: approval }, [
+    step(1, "tool_call", "search_documents", '{"query":"meals"}'),
+    step(2, "tool_result", "search_documents", "[]"),
+    step(3, "tool_call", "read_section", '{"document":"manual","number":10}'),
+    step(4, "tool_result", "read_section", JSON.stringify(section)),
+  ]);
+  const read = within(await screen.findByLabelText("Sections read"));
+  expect(read.getByText("Manual 10. Meals without receipts")).toBeDefined();
+  expect(read.getByText("Pay $35 per traveler.")).toBeDefined();
+  const steps = within(screen.getByLabelText("Agent steps"));
+  expect(steps.getByText('Search the documents for "meals"')).toBeDefined();
+  expect(
+    steps.getByText("Read manual section 10. Meals without receipts"),
+  ).toBeDefined();
+});
+
 it("lists claims in each state with counts", async () => {
   replies["/api/claims"] = [
     claim,
@@ -142,6 +176,7 @@ it("lists claims in each state with counts", async () => {
       status: "decided",
       decision: { ...approval, decision: "refer", payout: 0 },
     },
+    { ...claim, claim_id: "CLM-5", status: "left_for_handler", attempts: 2 },
   ];
   render(<App />);
   const table = within(await screen.findByRole("table"));
@@ -150,12 +185,13 @@ it("lists claims in each state with counts", async () => {
     "In progress",
     "Waiting for sign-off",
     "Decided",
+    "Left for handler",
     "Approved $1,500.00",
     "Referred",
   ])
     expect(table.getByText(label)).toBeDefined();
   const counts = within(screen.getByLabelText("Claims by status"));
-  expect(counts.getAllByText("1")).toHaveLength(4);
+  expect(counts.getAllByText("1")).toHaveLength(5);
 });
 
 it("updates the queue without a reload", async () => {
@@ -183,12 +219,69 @@ it("says when the backend is down and keeps the last queue", async () => {
   expect(screen.getByText("Maya Patel")).toBeDefined();
 });
 
-it("shows the instructions read only", async () => {
+it("shows both sets of instructions read only", async () => {
   window.location.hash = "#/instructions";
   render(<App />);
-  expect(await screen.findByText("Decide claims.")).toBeDefined();
-  expect(await screen.findByText("The wording.")).toBeDefined();
+  const queue = within(await screen.findByLabelText("Running the queue"));
+  expect(queue.getByText("Plan the run.")).toBeDefined();
+  const one = within(screen.getByLabelText("Working a claim"));
+  expect(one.getByText("Decide claims.")).toBeDefined();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+const run: Run = {
+  run_id: 1,
+  cap: 5,
+  status: "running",
+  todos: [
+    { content: "CLM-1 Trip delay", status: "done" },
+    { content: "CLM-2 Baggage", status: "in_progress" },
+    { content: "CLM-3 Passport", status: "pending" },
+    { content: "CLM-4 Baggage", status: "left_for_handler" },
+  ],
+  summary: null,
+  started_at: "2026-06-24T10:00:00+00:00",
+  finished_at: null,
+  claims_worked: 3,
+};
+
+it("says when there is no run yet", async () => {
+  replies["/api/claims"] = [claim];
+  render(<App />);
+  expect(await screen.findByText("The agent hasn't run yet.")).toBeDefined();
+});
+
+it("shows the current run's to-do list in each state", async () => {
+  replies["/api/claims"] = [claim];
+  replies["/api/runs/current"] = run;
+  render(<App />);
+  const panel = within(await screen.findByLabelText("Current run"));
+  expect(await panel.findByText("Running, 3 of 5 claims")).toBeDefined();
+  const items = panel.getAllByRole("listitem");
+  expect(items.map((item) => item.textContent)).toEqual([
+    "DoneCLM-1 Trip delay",
+    "In progressCLM-2 Baggage",
+    "To doCLM-3 Passport",
+    "Left for handlerCLM-4 Baggage",
+  ]);
+});
+
+it("shows a finished run's summary and a failed run", async () => {
+  vi.useFakeTimers();
+  replies["/api/claims"] = [claim];
+  replies["/api/runs/current"] = {
+    ...run,
+    status: "finished",
+    claims_worked: 5,
+    summary: "Five claims decided.",
+  };
+  render(<App />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByText("Finished, 5 of 5 claims")).toBeDefined();
+  expect(screen.getByText("Five claims decided.")).toBeDefined();
+  replies["/api/runs/current"] = { ...run, status: "failed" };
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(screen.getByText("Stopped, 3 of 5 claims")).toBeDefined();
 });
 
 it("shows a waiting claim in full", async () => {

@@ -1,5 +1,9 @@
 export type Status =
-  "waiting" | "in_progress" | "waiting_for_sign_off" | "decided";
+  | "waiting"
+  | "in_progress"
+  | "waiting_for_sign_off"
+  | "decided"
+  | "left_for_handler";
 
 export interface Decision {
   decision: "approve" | "decline" | "refer";
@@ -18,6 +22,7 @@ export interface ClaimSummary {
   submitted_on: string;
   amount_claimed: number;
   status: Status;
+  attempts: number;
   decision: Decision | null;
 }
 
@@ -80,6 +85,30 @@ export interface Handler {
   role: string;
 }
 
-export interface Text {
+export interface Instructions {
+  queue: string;
+  claim: string;
+}
+
+export interface Todo {
+  content: string;
+  status: "pending" | "in_progress" | "done" | "left_for_handler";
+}
+
+export interface Run {
+  run_id: number;
+  cap: number;
+  status: "running" | "finished" | "failed";
+  todos: Todo[];
+  summary: string | null;
+  started_at: string;
+  finished_at: string | null;
+  claims_worked: number;
+}
+
+export interface Section {
+  document: "wording" | "manual";
+  number: number;
+  title: string;
   text: string;
 }

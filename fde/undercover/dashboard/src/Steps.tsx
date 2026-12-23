@@ -1,5 +1,5 @@
-import { time } from "./format";
-import type { Step } from "./types";
+import { sectionName, time } from "./format";
+import type { Section, Step } from "./types";
 
 const LABELS: Record<string, string> = {
   get_claim: "Read the claim",
@@ -7,11 +7,40 @@ const LABELS: Record<string, string> = {
   get_claim_history: "Read the claim history",
   record_decision: "Record the decision",
   pay_claim: "Pay the claim",
+  list_sections: "List the sections of the wording and the manual",
 };
 
 interface Row {
   step: Step;
   result: string | null;
+}
+
+function parse(text: string | null): unknown {
+  try {
+    return text === null ? null : JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** The section a read_section step returned, if it found one. */
+function sectionRead(row: Row): Section | null {
+  if (row.step.name !== "read_section") return null;
+  const found = parse(row.result) as Section | null;
+  return found?.title ? found : null;
+}
+
+function label(row: Row): string {
+  const { name, content } = row.step;
+  const args = parse(content) as Record<string, string> | null;
+  if (name === "search_documents")
+    return `Search the documents for "${args?.query ?? ""}"`;
+  if (name === "read_section") {
+    const section = sectionRead(row);
+    const where = `${args?.document ?? ""} section ${args?.number ?? ""}`;
+    return section ? `Read ${where}. ${section.title}` : `Read ${where}`;
+  }
+  return LABELS[name] ?? name;
 }
 
 /** Puts each tool's result with the call that asked for it. */
@@ -37,6 +66,35 @@ function pretty(text: string): string {
   } catch {
     return text;
   }
+}
+
+export function SectionsRead({ steps }: Readonly<{ steps: Step[] }>) {
+  const sections = pair(steps)
+    .map(sectionRead)
+    .filter((section): section is Section => section !== null);
+  const unique = sections.filter(
+    (section, index) =>
+      sections.findIndex(
+        (other) =>
+          other.document === section.document &&
+          other.number === section.number,
+      ) === index,
+  );
+  if (unique.length === 0) return null;
+
+  return (
+    <section className="panel" aria-label="Sections read">
+      <h2>Sections read</h2>
+      {unique.map((section) => (
+        <details key={`${section.document}-${String(section.number)}`}>
+          <summary>
+            {sectionName(section.document, section.number)}. {section.title}
+          </summary>
+          <pre>{section.text}</pre>
+        </details>
+      ))}
+    </section>
+  );
 }
 
 export function Steps({ steps }: Readonly<{ steps: Step[] }>) {
@@ -70,7 +128,7 @@ function ToolStep({ row: { step, result } }: Readonly<{ row: Row }>) {
   return (
     <div>
       <details>
-        <summary>{LABELS[step.name] ?? step.name}</summary>
+        <summary>{label({ step, result })}</summary>
         {step.content !== "{}" && <pre>{pretty(step.content)}</pre>}
         {result && <pre>{pretty(result)}</pre>}
       </details>

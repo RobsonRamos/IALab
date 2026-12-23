@@ -1,6 +1,7 @@
 import { usePolled } from "./api";
 import { money, outcome, STATUS_LABELS, words } from "./format";
 import { Notice, StatusBadge } from "./parts";
+import { RunPanel } from "./RunPanel";
 import type { ClaimSummary, Status } from "./types";
 
 export function Queue() {
@@ -11,6 +12,7 @@ export function Queue() {
     <main>
       <h1>Claims queue</h1>
       <Notice error={error} loading={!claims} />
+      <RunPanel />
       {claims && (
         <>
           <Counts claims={claims} />

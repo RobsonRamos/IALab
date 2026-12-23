@@ -2,12 +2,18 @@ import { type SubmitEvent, useState } from "react";
 import { post, reason, usePolled } from "./api";
 import { money, outcome, payment } from "./format";
 import { Notice } from "./parts";
-import type { Claim, Decision, Handler } from "./types";
+import type { Claim, Decision, Handler, Status } from "./types";
 
 interface Props {
   claim: Claim;
   onChange: (claim: unknown) => void;
 }
+
+const WAITING_TEXT: Partial<Record<Status, string>> = {
+  in_progress: "The agent is working on this claim.",
+  left_for_handler:
+    "The agent failed on this claim twice, so it is left for a handler.",
+};
 
 export function DecisionPanel({ claim, onChange }: Readonly<Props>) {
   const { decision } = claim;
@@ -34,11 +40,7 @@ export function DecisionPanel({ claim, onChange }: Readonly<Props>) {
           )}
         </>
       ) : (
-        <p>
-          {claim.status === "in_progress"
-            ? "The agent is working on this claim."
-            : "No decision yet."}
-        </p>
+        <p>{WAITING_TEXT[claim.status] ?? "No decision yet."}</p>
       )}
     </section>
   );

@@ -26,6 +26,7 @@ export function reason(cause: unknown): string {
 export function usePolled(path: string) {
   const [data, setData] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -36,6 +37,7 @@ export function usePolled(path: string) {
         const next = await request(path);
         if (!active) return;
         setData(next);
+        setLoaded(true);
         setError(null);
       } catch (cause) {
         if (!active) return;
@@ -51,5 +53,5 @@ export function usePolled(path: string) {
     };
   }, [path]);
 
-  return { data, error, setData };
+  return { data, error, loaded, setData };
 }

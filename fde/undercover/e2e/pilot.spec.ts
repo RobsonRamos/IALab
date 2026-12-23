@@ -6,6 +6,16 @@ async function send(request: APIRequestContext, path: string, data?: object) {
   return response.status();
 }
 
+async function startRun(request: APIRequestContext) {
+  const response = await request.post("/api/runs", { data: { cap: 25 } });
+  return ((await response.json()) as { run_id: number }).run_id;
+}
+
+async function start(request: APIRequestContext, claimId: string) {
+  const run_id = await startRun(request);
+  return send(request, `${claimId}/start`, { run_id });
+}
+
 async function approve(
   request: APIRequestContext,
   claimId: string,
@@ -29,7 +39,7 @@ test("a claim goes from waiting to paid after sign-off", async ({
   await row.getByRole("link").click();
   await expect(page.getByText("No decision yet.")).toBeVisible();
 
-  await send(request, "CLM-1003/start");
+  await start(request, "CLM-1003");
   await expect(
     page.getByText("The agent is working on this claim."),
   ).toBeVisible();
@@ -52,7 +62,7 @@ test("a claim goes from waiting to paid after sign-off", async ({
 });
 
 test("a payment without sign-off is blocked", async ({ page, request }) => {
-  await send(request, "CLM-1016/start");
+  await start(request, "CLM-1016");
   await approve(request, "CLM-1016", 6150);
   expect(await send(request, "CLM-1016/payment", { amount: 6150 })).toBe(409);
 
@@ -63,11 +73,14 @@ test("a payment without sign-off is blocked", async ({ page, request }) => {
   await expect(page.getByText("Paid $6,150.00")).toBeHidden();
 });
 
-test("the instructions are read only", async ({ page }) => {
+test("both sets of instructions are read only", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Instructions" }).click();
-  await expect(page.getByLabel("Instructions", { exact: true })).toContainText(
-    "You decide travel insurance claims",
+  await expect(page.getByLabel("Running the queue")).toContainText(
+    "You run UnderCover's claims queue",
+  );
+  await expect(page.getByLabel("Working a claim")).toContainText(
+    "You decide one travel insurance claim",
   );
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });

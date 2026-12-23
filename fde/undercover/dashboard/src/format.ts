@@ -1,11 +1,36 @@
-import type { ClaimSummary, Decision, Status } from "./types";
+import type { ClaimSummary, Decision, Run, Status, Todo } from "./types";
 
 export const STATUS_LABELS: Record<Status, string> = {
   waiting: "Waiting",
   in_progress: "In progress",
   waiting_for_sign_off: "Waiting for sign-off",
   decided: "Decided",
+  left_for_handler: "Left for handler",
 };
+
+/** Each to-do state, with the claim state whose color it shares. */
+export const TODO_STATES: Record<Todo["status"], [string, Status]> = {
+  pending: ["To do", "waiting"],
+  in_progress: ["In progress", "in_progress"],
+  done: ["Done", "decided"],
+  left_for_handler: ["Left for handler", "left_for_handler"],
+};
+
+const RUN_LABELS: Record<Run["status"], string> = {
+  running: "Running",
+  finished: "Finished",
+  failed: "Stopped",
+};
+
+export function runState(run: Run): string {
+  return `${RUN_LABELS[run.status]}, ${String(run.claims_worked)} of ${String(run.cap)} claims`;
+}
+
+const DOCUMENT_NAMES = { wording: "Wording", manual: "Manual" };
+
+export function sectionName(document: "wording" | "manual", number: number) {
+  return `${DOCUMENT_NAMES[document]} ${String(number)}`;
+}
 
 const DECISION_LABELS: Record<Decision["decision"], string> = {
   approve: "Approved",

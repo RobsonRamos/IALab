@@ -139,7 +139,7 @@ td {
 
 .counts {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 1rem;
   margin: 0 0 1rem;
   padding: 0;
@@ -185,9 +185,63 @@ td {
   background: var(--green);
 }
 
-.in_progress {
+.in_progress,
+.left_for_handler {
   color: #ffffff;
+}
+
+.in_progress {
   background: var(--cerulean);
+}
+
+.left_for_handler {
+  background: var(--raspberry);
+}
+
+.run-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.run-header h2,
+.run-state {
+  margin: 0;
+}
+
+.run-state {
+  font-weight: 600;
+}
+
+.todos {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todos li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.todos .badge {
+  min-width: 8.5rem;
+  text-align: center;
+}
+
+.run-summary {
+  margin-bottom: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--quiet);
+}
+
+.attempts {
+  font-size: 0.875rem;
 }
 
 .claim-header h1 {

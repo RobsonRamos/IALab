@@ -137,10 +137,10 @@ The run in this sketch is made up.
 
 Success criteria:
 
-- [ ] Component tests cover the run panel in each state, a to-do list item in each state, and no run yet
-- [ ] Component tests cover a claim left for a handler, and a claim page listing the sections read
-- [ ] In the browser, a run driven through the API fills its to-do list and ticks it off without a reload
-- [ ] Screenshots in light and dark mode, at desktop and phone widths, follow `docs/BRAND.md`, and the console has no errors
+- [x] Component tests cover the run panel in each state, a to-do list item in each state, and no run yet
+- [x] Component tests cover a claim left for a handler, and a claim page listing the sections read
+- [x] In the browser, a run driven through the API fills its to-do list and ticks it off without a reload
+- [x] Screenshots in light and dark mode, at desktop and phone widths, follow `docs/BRAND.md`, and the console has no errors
 
 ## Phase 5: End to end, a live run and the documents
 
@@ -150,8 +150,8 @@ Success criteria:
 
 Success criteria:
 
-- [ ] A Playwright test follows a run from its first to-do item to its summary on the queue page
-- [ ] A Playwright test shows a claim left for a handler, and a claim page with its sections read
+- [x] A Playwright test follows a run from its first to-do item to its summary on the queue page
+- [x] A Playwright test shows a claim left for a handler, and a claim page with its sections read
 - [ ] After `uv run -m backend.seed`, `uv run -m agent --cap 5` works five claims on DeepSeek V4.1 Flash on its own. The dashboard shows the to-do list filling in and ticked off, and each claim's steps with the sections read. The other 20 claims stay waiting
 - [ ] `npm run check` passes, with no rule or threshold loosened
 

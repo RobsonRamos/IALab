@@ -2,7 +2,7 @@ import { usePolled } from "./api";
 import { DecisionPanel } from "./DecisionPanel";
 import { date, money, words } from "./format";
 import { Notice, StatusBadge } from "./parts";
-import { Steps } from "./Steps";
+import { SectionsRead, Steps } from "./Steps";
 import type { Claim, History, Policy, Step } from "./types";
 
 export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
@@ -24,6 +24,12 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
             <p>
               <span className="mono">{claim.claim_id}</span>{" "}
               <StatusBadge status={claim.status} />
+              {claim.attempts > 0 && (
+                <span className="attempts">
+                  {" "}
+                  Failed attempts: {claim.attempts}
+                </span>
+              )}
             </p>
           </header>
           <div className="columns">
@@ -34,6 +40,7 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
             </div>
             <div>
               <DecisionPanel claim={claim} onChange={setData} />
+              <SectionsRead steps={steps ?? []} />
               <Steps steps={steps ?? []} />
             </div>
           </div>
