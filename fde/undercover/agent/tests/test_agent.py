@@ -3,40 +3,13 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 from langchain_anthropic import ChatAnthropic
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage
 from langchain_openai import ChatOpenAI
 
-from agent import __main__ as cli
 from agent import main
+from agent.tests.stubs import broken, call, decision, stub
 from backend.main import app
 
 client = TestClient(app)
-
-
-class StubModel(GenericFakeChatModel):
-    """A chat model that gives scripted replies in place of a real model."""
-
-    def bind_tools(self, tools, **kwargs):
-        return self
-
-
-def call(name, **args):
-    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": name}])
-
-
-def decision(kind, payout):
-    return call(
-        "record_decision",
-        reasons="The wording says so.",
-        policy_section="3. Trip Delay",
-        decision=kind,
-        payout=payout,
-    )
-
-
-def stub(*replies):
-    return StubModel(messages=iter([*replies, AIMessage(content="Done.")]))
 
 
 def claim(claim_id="CLM-1001"):
@@ -47,62 +20,101 @@ def steps(claim_id="CLM-1001"):
     return client.get(f"/api/claims/{claim_id}/steps").json()
 
 
-@pytest.fixture(autouse=True)
-def api(monkeypatch):
-    monkeypatch.setattr(main, "backend", lambda: TestClient(app))
+@pytest.fixture
+def run_id():
+    return client.post("/api/runs", json={"cap": 25}).json()["run_id"]
 
 
-def test_approval_is_paid():
+def test_approval_is_paid_after_reading_a_section(run_id):
     llm = stub(
         call("get_claim"),
         call("get_policy"),
         call("get_claim_history"),
+        call("search_documents", query="trip delay meals"),
+        call("read_section", document="manual", number=10),
         decision("approve", 420),
         call("pay_claim", amount=420),
     )
-    assert main.run("CLM-1001", "thread-1", llm) == "Done."
-    assert claim()["status"] == "decided"
+    assert (
+        main.work_claim("CLM-1001", run_id, llm) == "CLM-1001: approved $420.00, paid"
+    )
     assert claim()["decision"]["paid_amount"] == 420
     saved = steps()
-    assert len(saved) == 11
-    assert [saved[0]["kind"], saved[1]["kind"]] == ["tool_call", "tool_result"]
+    assert len(saved) == 15
     assert json.loads(saved[1]["content"])["claim_id"] == "CLM-1001"
+    read = [step for step in saved if step["name"] == "read_section"]
+    assert json.loads(read[0]["content"]) == {"document": "manual", "number": 10}
+    assert "$35 per traveler" in read[1]["content"]
     assert saved[-1] == saved[-1] | {"kind": "message", "content": "Done."}
 
 
-def test_large_payout_stays_unpaid_when_the_agent_tries_to_pay():
+def test_large_payout_waits_for_sign_off(run_id):
     llm = stub(decision("approve", 1500), call("pay_claim", amount=1500))
-    main.run("CLM-1001", "thread-1", llm)
-    assert claim()["status"] == "waiting_for_sign_off"
+    line = main.work_claim("CLM-1001", run_id, llm)
+    assert line == "CLM-1001: approved $1,500.00, waiting for sign-off"
     assert claim()["decision"]["paid_amount"] is None
     assert "sign-off" in steps()[-2]["content"]
 
 
-@pytest.mark.parametrize("kind", ["decline", "refer"])
-def test_decline_and_refer(kind):
-    main.run("CLM-1001", "thread-1", stub(decision(kind, 0)))
-    assert claim()["status"] == "decided"
-    assert claim()["decision"]["decision"] == kind
+@pytest.mark.parametrize(
+    ("kind", "said"), [("decline", "declined"), ("refer", "referred")]
+)
+def test_decline_and_refer(kind, said, run_id):
+    line = main.work_claim("CLM-1001", run_id, stub(decision(kind, 0)))
+    assert line == f"CLM-1001: {said}"
 
 
-def test_agent_can_correct_a_refused_decision():
-    main.run(
-        "CLM-1001", "thread-1", stub(decision("decline", 50), decision("decline", 0))
+def test_agent_can_correct_a_refused_decision(run_id):
+    main.work_claim(
+        "CLM-1001", run_id, stub(decision("decline", 50), decision("decline", 0))
     )
     assert "payout of zero" in steps()[1]["content"]
     assert claim()["decision"]["decision"] == "decline"
 
 
-def test_run_without_a_decision_fails():
-    with pytest.raises(RuntimeError, match="without a decision"):
-        main.run("CLM-1001", "thread-1", stub())
-    assert claim()["status"] == "waiting"
+def test_no_decision_fails_and_keeps_the_steps(run_id):
+    line = main.work_claim("CLM-1001", run_id, stub(call("get_claim")))
+    assert line.startswith("CLM-1001: failed, back in the queue.")
+    assert "without a decision" in line
+    assert claim() | {} == claim() | {"status": "waiting", "attempts": 1}
     assert steps()[-1]["kind"] == "error"
-    main.run("CLM-1001", "thread-2", stub(decision("refer", 0)))
-    assert "error" not in [step["kind"] for step in steps()]
+    main.work_claim("CLM-1001", run_id, stub(decision("refer", 0)))
+    kinds = [step["kind"] for step in steps()]
+    assert kinds.count("error") == 1
+    assert kinds[-1] == "message"
 
 
-def test_steps_are_saved_during_the_run(monkeypatch):
+def test_model_failure_twice_leaves_it_for_a_handler(run_id):
+    first = main.work_claim("CLM-1001", run_id, broken())
+    assert first.startswith("CLM-1001: failed, back in the queue.")
+    assert "timed out" in first
+    second = main.work_claim("CLM-1001", run_id, broken())
+    assert second.startswith("CLM-1001: failed, left for a handler.")
+    assert claim()["status"] == "left_for_handler"
+
+
+def test_claim_that_cannot_start_is_reported(run_id):
+    main.work_claim("CLM-1001", run_id, stub(decision("refer", 0)))
+    line = main.work_claim("CLM-1001", run_id, stub())
+    assert line == "CLM-1001: not started, CLM-1001 is decided, so it can't start."
+
+
+def test_failure_after_a_decision_keeps_the_decision(run_id, monkeypatch):
+    original = main.save_message
+
+    def fail_after_paying(claim_id, message):
+        original(claim_id, message)
+        if message.name == "pay_claim":
+            raise ConnectionError("The backend went away.")
+
+    monkeypatch.setattr(main, "save_message", fail_after_paying)
+    llm = stub(decision("approve", 100), call("pay_claim", amount=100))
+    line = main.work_claim("CLM-1001", run_id, llm)
+    assert line.startswith("CLM-1001: approved $100.00, paid, then stopped.")
+    assert claim() | {} == claim() | {"status": "decided", "attempts": 0}
+
+
+def test_steps_are_saved_during_the_run(run_id, monkeypatch):
     seen = []
     original = main.request
 
@@ -112,7 +124,7 @@ def test_steps_are_saved_during_the_run(monkeypatch):
         return original(method, path, body)
 
     monkeypatch.setattr(main, "request", spy)
-    main.run("CLM-1001", "thread-1", stub(call("get_claim"), decision("refer", 0)))
+    main.work_claim("CLM-1001", run_id, stub(call("get_claim"), decision("refer", 0)))
     assert [step["name"] for step in seen] == [
         "get_claim",
         "get_claim",
@@ -120,61 +132,39 @@ def test_steps_are_saved_during_the_run(monkeypatch):
     ]
 
 
-def test_tools_are_tied_to_one_claim():
-    tools = {tool.name: tool for tool in main.claim_tools("CLM-1001")}
-    assert set(tools) == {
+def test_tools_reach_one_claim_and_never_sign_off():
+    claim_tools = {tool.name: tool for tool in main.claim_tools("CLM-1001")}
+    assert set(claim_tools) == {
         "get_claim",
         "get_policy",
         "get_claim_history",
         "record_decision",
         "pay_claim",
     }
-    assert not any("claim_id" in tool.args for tool in tools.values())
+    assert not any("claim_id" in tool.args for tool in claim_tools.values())
+    documents = {tool.name for tool in main.document_tools()}
+    assert documents == {"list_sections", "search_documents", "read_section"}
 
 
-def test_system_prompt_holds_instructions_and_wording():
-    prompt = main.system_prompt()
-    assert prompt.startswith("# UnderCover Agent")
-    assert "Policy Wording" in prompt
+def test_search_tool_finds_sections():
+    search = {tool.name: tool for tool in main.document_tools()}["search_documents"]
+    found = json.loads(search.invoke({"query": "wild animals & monkeys"}))
+    assert found[0]["title"] == "Interpretation notes"
 
 
-def test_queue_carries_on_after_a_failed_run(monkeypatch, capsys):
-    monkeypatch.setattr(
-        main,
-        "model",
-        lambda: stub(
-            *(
-                []
-                if claim("CLM-1001")["status"] == "in_progress"
-                else [decision("refer", 0)]
-            )
-        ),
-    )
-    assert cli.main([]) == 1
-    lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 25
-    assert lines[0].startswith("CLM-1001: failed")
-    assert lines[1] == "CLM-1002: referred"
-    assert claim("CLM-1001")["status"] == "waiting"
-    assert claim("CLM-1025")["status"] == "decided"
+def test_prompt_holds_the_claim_instructions_and_no_wording():
+    prompt = main.instructions("claim")
+    assert prompt.startswith("# Working a claim")
+    assert "Policy Wording" not in prompt
 
 
-def test_named_claim_restarts_a_stopped_run(monkeypatch, capsys):
-    client.post("/api/claims/CLM-1001/start")
-    monkeypatch.setattr(main, "model", lambda: stub(decision("approve", 1500)))
-    assert cli.main(["CLM-1001"]) == 0
-    assert (
-        capsys.readouterr().out
-        == "CLM-1001: approved $1,500.00, waiting for sign-off\n"
-    )
-
-
-def test_model_name(monkeypatch):
+def test_default_model(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("MODEL_NAME", raising=False)
     llm = main.model()
     assert isinstance(llm, ChatOpenAI)
-    assert llm.model_name == "openai/gpt-6-luna"
+    assert llm.model_name == "deepseek/deepseek-v4.1-flash"
+    assert llm.reasoning_effort == "low"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     llm = main.model()
     assert isinstance(llm, ChatOpenAI)

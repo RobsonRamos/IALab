@@ -10,7 +10,8 @@ UnderCover sells travel insurance on three plans: Economy, Premium and First. Ou
 
 We want an AI agent, the UnderCover Agent, to work the queue the way a handler does. For each claim it should:
 
-- read the claim, the customer's policy and claim history, and the policy wording
+- read the claim, the customer's policy and claim history
+- look up the sections of the policy wording and the claims manual the claim needs
 - approve, decline or refer the claim
 - work out the payout when it approves
 - explain the decision in two or three sentences, along with the relevant section of the policy
@@ -19,10 +20,11 @@ Our goal is to handle claims straight through, as accurately as our handlers do.
 
 ## What the team needs to see
 
-- The queue, with where each claim stands: waiting, in progress, waiting for sign-off or decided.
+- The queue, with where each claim stands: waiting, in progress, waiting for sign-off, decided, or left for a handler after the agent failed on it twice.
+- The agent's current run over the queue: its to-do list, ticked off as it goes, and its summary at the end.
 - Each claim in full, with the agent's decision and its reasons.
-- What the agent is doing on a claim while it works, step by step.
-- The agent's instructions, read only.
+- What the agent is doing on a claim while it works, step by step, and which sections of the wording and the manual it read.
+- The agent's instructions for running the queue and for working a claim, read only.
 
 ## Rules
 
@@ -37,7 +39,6 @@ Everything is in `data/`, described in `data/README.md`: the claims queue, the p
 
 ## Not for now
 
-- The claims manual. For the pilot, the agent works from the policy wording alone.
 - No sign-in. Everyone who uses the screens sees everything.
 - No real payments.
 - No messages to customers.

@@ -4,7 +4,9 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, Field, model_validator
 
-Status = Literal["waiting", "in_progress", "waiting_for_sign_off", "decided"]
+Status = Literal[
+    "waiting", "in_progress", "waiting_for_sign_off", "decided", "left_for_handler"
+]
 
 
 class Decision(BaseModel):
@@ -27,6 +29,7 @@ class ClaimSummary(BaseModel):
     submitted_on: str
     amount_claimed: float
     status: Status
+    attempts: int
     decision: Decision | None
 
 
@@ -108,10 +111,6 @@ class Handler(BaseModel):
     role: str
 
 
-class Text(BaseModel):
-    text: str
-
-
 Money = Annotated[
     float,
     Field(ge=0, allow_inf_nan=False),
@@ -152,3 +151,54 @@ class StepInput(BaseModel):
 class Step(StepInput):
     step_id: int
     created_at: str
+
+
+class Todo(BaseModel):
+    content: str
+    status: Literal["pending", "in_progress", "done", "left_for_handler"]
+
+
+class Run(BaseModel):
+    run_id: int
+    cap: int
+    status: Literal["running", "finished", "failed"]
+    todos: list[Todo]
+    summary: str | None
+    started_at: str
+    finished_at: str | None
+    claims_worked: int
+
+
+class RunInput(BaseModel):
+    cap: int = Field(ge=1)
+
+
+class StartInput(BaseModel):
+    run_id: int
+
+
+class TodosInput(BaseModel):
+    todos: list[Todo]
+
+
+class FinishInput(BaseModel):
+    summary: str = Field(min_length=1)
+
+
+class SectionTitle(BaseModel):
+    document: Literal["wording", "manual"]
+    number: int
+    title: str
+
+
+class Section(SectionTitle):
+    text: str
+
+
+class SectionMatch(SectionTitle):
+    lines: list[str]
+
+
+class Instructions(BaseModel):
+    queue: str
+    claim: str

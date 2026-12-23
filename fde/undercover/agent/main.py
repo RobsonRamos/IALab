@@ -1,12 +1,15 @@
-"""The UnderCover Agent."""
+"""The UnderCover Agent's claim agent, which works one claim from a clean start."""
 
 import json
 import os
 from typing import Any, Literal
+from urllib.parse import quote
+from uuid import uuid4
 
 import httpx
 from dotenv import load_dotenv
 from langchain.agents import create_agent
+from langchain.agents.middleware import ModelRetryMiddleware
 from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage
@@ -18,9 +21,11 @@ load_dotenv(override=True)
 
 BACKEND_URL = "http://127.0.0.1:8000"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openai/gpt-6-luna"
+DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
 MAX_GRAPH_STEPS = 40
 MODEL_TIMEOUT = 60
+RETRY_DELAY = 1.0
+OUTCOMES = {"approve": "approved", "decline": "declined", "refer": "referred"}
 
 
 class Refused(Exception):
@@ -42,29 +47,53 @@ def request(method: str, path: str, body: dict | None = None) -> Any:
     return response.json()
 
 
-def claim_tools(claim_id: str) -> list[BaseTool]:
-    """Return the agent's tools, which only reach this claim."""
+def ask(method: str, path: str, body: dict | None = None) -> str:
+    """Call the backend for a tool, returning a refusal as text the model can read."""
+    try:
+        return json.dumps(request(method, path, body))
+    except Refused as refusal:
+        return f"Refused: {refusal}"
 
-    def ask(method: str, path: str, body: dict | None = None) -> str:
-        try:
-            return json.dumps(request(method, f"/claims/{claim_id}{path}", body))
-        except Refused as refusal:
-            return f"Refused: {refusal}"
+
+def document_tools() -> list[BaseTool]:
+    """Return the tools that look things up in the wording and the manual."""
+
+    @tool
+    def list_sections() -> str:
+        """List the numbered sections of the policy wording and the claims manual."""
+        return ask("GET", "/documents")
+
+    @tool
+    def search_documents(query: str) -> str:
+        """Find sections of the wording and the manual by a few key words."""
+        return ask("GET", f"/documents/search?query={quote(query)}")
+
+    @tool
+    def read_section(document: Literal["wording", "manual"], number: int) -> str:
+        """Read one numbered section of the policy wording or the claims manual."""
+        return ask("GET", f"/documents/{document}/sections/{number}")
+
+    return [list_sections, search_documents, read_section]
+
+
+def claim_tools(claim_id: str) -> list[BaseTool]:
+    """Return the tools that reach this claim and no other."""
+    path = f"/claims/{claim_id}"
 
     @tool
     def get_claim() -> str:
         """Read the claim: the customer's story, the items and the documents."""
-        return ask("GET", "")
+        return ask("GET", path)
 
     @tool
     def get_policy() -> str:
         """Read the customer's policy: the trip, the plan's limits and the add-ons."""
-        return ask("GET", "/policy")
+        return ask("GET", f"{path}/policy")
 
     @tool
     def get_claim_history() -> str:
         """Read the customer's earlier claims."""
-        return ask("GET", "/history")
+        return ask("GET", f"{path}/history")
 
     @tool
     def record_decision(
@@ -80,12 +109,12 @@ def claim_tools(claim_id: str) -> list[BaseTool]:
             "decision": decision,
             "payout": payout,
         }
-        return ask("POST", "/decision", body)
+        return ask("POST", f"{path}/decision", body)
 
     @tool
     def pay_claim(amount: float) -> str:
         """Pay the customer the approved payout in US dollars."""
-        return ask("POST", "/payment", {"amount": amount})
+        return ask("POST", f"{path}/payment", {"amount": amount})
 
     return [get_claim, get_policy, get_claim_history, record_decision, pay_claim]
 
@@ -104,11 +133,14 @@ def model() -> BaseChatModel:
     )
 
 
-def system_prompt() -> str:
-    """Return the agent's instructions followed by the policy wording."""
-    instructions = request("GET", "/instructions")["text"]
-    wording = request("GET", "/policy-wording")["text"]
-    return f"{instructions}\n\n{wording}"
+def retry() -> ModelRetryMiddleware:
+    """Retry timeouts and provider errors, then let the failure through."""
+    return ModelRetryMiddleware(on_failure="error", initial_delay=RETRY_DELAY)
+
+
+def instructions(name: Literal["queue", "claim"]) -> str:
+    """Return one set of the agent's instructions."""
+    return request("GET", "/instructions")[name]
 
 
 def save_step(claim_id: str, kind: str, name: str, content: str) -> None:
@@ -128,16 +160,31 @@ def save_message(claim_id: str, message: AnyMessage) -> None:
         save_step(claim_id, "tool_call", call["name"], json.dumps(call["args"]))
 
 
-def work(claim_id: str, thread_id: str, llm: BaseChatModel) -> str:
-    """Let the agent work the claim, saving each step as it happens."""
+def outcome(claim: dict) -> str:
+    """Describe a decided claim in a few words."""
+    decision = claim["decision"]
+    text = OUTCOMES[decision["decision"]]
+    if decision["decision"] != "approve":
+        return text
+    if claim["status"] == "waiting_for_sign_off":
+        payment = "waiting for sign-off"
+    else:
+        payment = "paid" if decision["paid_at"] else "not paid"
+    return f"{text} ${decision['payout']:,.2f}, {payment}"
+
+
+def work(claim_id: str, llm: BaseChatModel) -> None:
+    """Let a claim agent work the claim, saving each step as it happens."""
     agent = create_agent(
-        llm, tools=claim_tools(claim_id), system_prompt=system_prompt()
+        llm,
+        tools=claim_tools(claim_id) + document_tools(),
+        system_prompt=instructions("claim"),
+        middleware=[retry()],
     )
-    reply = ""
     for update in agent.stream(
         {"messages": [{"role": "user", "content": f"Work claim {claim_id}."}]},
         config={
-            "configurable": {"thread_id": thread_id},
+            "configurable": {"thread_id": str(uuid4())},
             "recursion_limit": MAX_GRAPH_STEPS,
         },
         stream_mode="updates",
@@ -145,20 +192,28 @@ def work(claim_id: str, thread_id: str, llm: BaseChatModel) -> str:
         for node in update.values():
             for message in node["messages"]:
                 save_message(claim_id, message)
-                reply = message.text
     if not request("GET", f"/claims/{claim_id}")["decision"]:
         raise RuntimeError("The agent finished without a decision.")
-    return reply
 
 
-def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
-    """Run the agent on one claim and return its final reply."""
-    request("POST", f"/claims/{claim_id}/start")
+def work_claim(claim_id: str, run_id: int, llm: BaseChatModel) -> str:
+    """Work one claim in a run and report it in a line. Never raises for the claim."""
     try:
-        return work(claim_id, thread_id, llm or model())
+        request("POST", f"/claims/{claim_id}/start", {"run_id": run_id})
+    except Refused as refusal:
+        return f"{claim_id}: not started, {refusal}"
+    try:
+        work(claim_id, llm)
     except Exception as error:
         save_step(claim_id, "error", "run", str(error))
-        raise
-    finally:
-        if request("GET", f"/claims/{claim_id}")["status"] == "in_progress":
-            request("POST", f"/claims/{claim_id}/fail")
+        claim = request("GET", f"/claims/{claim_id}")
+        if claim["status"] != "in_progress":
+            return f"{claim_id}: {outcome(claim)}, then stopped. {error}"
+        claim = request("POST", f"/claims/{claim_id}/fail")
+        then = (
+            "left for a handler"
+            if claim["status"] == "left_for_handler"
+            else "back in the queue"
+        )
+        return f"{claim_id}: failed, {then}. {error}"
+    return f"{claim_id}: {outcome(request('GET', f'/claims/{claim_id}'))}"

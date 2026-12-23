@@ -51,10 +51,16 @@ def test_history_has_no_contact_details():
     assert history["previous_claims"][0]["claim_id"] == "CLM-0412"
 
 
-def test_wording_and_handlers():
-    assert "Policy Wording" in client.get("/api/policy-wording").json()["text"]
+def test_handlers():
     names = [handler["name"] for handler in client.get("/api/handlers").json()]
     assert names == ["Dana Whitfield", "Marcus Oyelaran", "Priya Raman"]
+
+
+def test_seed_replaces_a_pilot_database():
+    with connect() as db:
+        db.execute("DROP TABLE runs")
+    seed_if_empty()
+    assert client.get("/api/runs/current").json() is None
 
 
 def test_seed_resets_a_changed_claim():

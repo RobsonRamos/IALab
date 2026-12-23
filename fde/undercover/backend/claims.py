@@ -30,6 +30,7 @@ def claim_fields(db: sqlite3.Connection, row: sqlite3.Row) -> dict:
     return json.loads(row["record"]) | {
         "customer_name": row["customer_name"],
         "status": row["status"],
+        "attempts": row["attempts"],
         "decision": dict(decision) if decision else None,
     }
 

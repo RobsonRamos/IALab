@@ -15,6 +15,7 @@ SCHEMA = """
 DROP TABLE IF EXISTS steps;
 DROP TABLE IF EXISTS decisions;
 DROP TABLE IF EXISTS claims;
+DROP TABLE IF EXISTS runs;
 DROP TABLE IF EXISTS policies;
 DROP TABLE IF EXISTS customers;
 DROP TABLE IF EXISTS handlers;
@@ -22,12 +23,23 @@ DROP TABLE IF EXISTS handlers;
 CREATE TABLE policies (policy_id TEXT PRIMARY KEY, record TEXT NOT NULL);
 CREATE TABLE customers (customer_id TEXT PRIMARY KEY, record TEXT NOT NULL);
 CREATE TABLE handlers (handler_id TEXT PRIMARY KEY, record TEXT NOT NULL);
+CREATE TABLE runs (
+    run_id INTEGER PRIMARY KEY,
+    cap INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    todos TEXT NOT NULL DEFAULT '[]',
+    summary TEXT,
+    started_at TEXT NOT NULL,
+    finished_at TEXT
+);
 CREATE TABLE claims (
     position INTEGER PRIMARY KEY,
     claim_id TEXT NOT NULL UNIQUE,
     policy_id TEXT NOT NULL REFERENCES policies,
     customer_id TEXT NOT NULL REFERENCES customers,
     status TEXT NOT NULL DEFAULT 'waiting',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    run_id INTEGER REFERENCES runs,
     record TEXT NOT NULL
 );
 CREATE TABLE decisions (

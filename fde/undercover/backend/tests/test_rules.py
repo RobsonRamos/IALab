@@ -9,6 +9,18 @@ client = TestClient(app)
 CLAIM = "/api/claims/CLM-1001"
 
 
+def run_id():
+    run = client.get("/api/runs/current").json()
+    if not run or run["status"] != "running":
+        run = client.post("/api/runs", json={"cap": 25}).json()
+    return run["run_id"]
+
+
+def start(claim_id="CLM-1001", run=None):
+    body = {"run_id": run or run_id()}
+    return client.post(f"/api/claims/{claim_id}/start", json=body)
+
+
 def decide(decision="approve", payout=420.0):
     return client.post(
         f"{CLAIM}/decision",
@@ -35,7 +47,7 @@ def claim():
 
 @pytest.fixture
 def started():
-    assert client.post(f"{CLAIM}/start").status_code == 200
+    assert start().status_code == 200
 
 
 def test_approval_at_the_limit_is_paid_at_once(started):
@@ -87,12 +99,12 @@ def test_moves_that_are_not_allowed():
     assert decide().status_code == 409
     assert sign_off().status_code == 409
     assert client.post(f"{CLAIM}/fail").status_code == 409
-    client.post(f"{CLAIM}/start")
-    assert client.post(f"{CLAIM}/start").status_code == 409
+    start()
+    assert start().status_code == 409
     assert sign_off().status_code == 409
     decide()
     assert decide().status_code == 409
-    assert client.post(f"{CLAIM}/start").status_code == 409
+    assert start().status_code == 409
     assert client.post(f"{CLAIM}/fail").status_code == 409
 
 
@@ -104,7 +116,7 @@ def test_unknown_handler_and_claim(started):
     decide(payout=2000)
     assert sign_off("HND-99").status_code == 404
     assert claim()["status"] == "waiting_for_sign_off"
-    assert client.post("/api/claims/CLM-9999/start").status_code == 404
+    assert start("CLM-9999").status_code == 404
 
 
 def test_handler_without_authority(started, monkeypatch):
@@ -115,10 +127,11 @@ def test_handler_without_authority(started, monkeypatch):
 
 
 def test_only_one_start_gets_through():
+    run = run_id()
     with ThreadPoolExecutor(8) as pool:
         codes = list(
             pool.map(
-                lambda _: client.post(f"{CLAIM}/start").status_code,
+                lambda _: start(run=run).status_code,
                 range(8),
             )
         )

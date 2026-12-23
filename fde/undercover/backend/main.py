@@ -7,24 +7,32 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from backend import claims, rules
+from backend import claims, documents, rules, runs
 from backend.db import Database
 from backend.models import (
     Claim,
     ClaimSummary,
     DecisionInput,
+    FinishInput,
     Handler,
     History,
+    Instructions,
     PaymentInput,
     Policy,
+    Run,
+    RunInput,
+    Section,
+    SectionMatch,
+    SectionTitle,
     SignOffInput,
+    StartInput,
     Step,
     StepInput,
-    Text,
+    TodosInput,
 )
-from backend.seed import DATA, seed_if_empty
+from backend.seed import seed_if_empty
 
-INSTRUCTIONS = Path(__file__).parent / "instructions.md"
+INSTRUCTIONS = Path(__file__).parent / "instructions"
 
 
 @asynccontextmanager
@@ -67,16 +75,64 @@ def get_claim_history(claim_id: str, db: Database) -> History:
     return claims.history_for(db, claim_id)
 
 
-@app.get("/api/policy-wording", operation_id="get_policy_wording")
-def get_policy_wording() -> Text:
-    """Get the policy wording."""
-    return Text(text=(DATA / "policy_wording.md").read_text(encoding="utf-8"))
-
-
 @app.get("/api/instructions", operation_id="get_instructions")
-def get_instructions() -> Text:
-    """Get the agent's instructions."""
-    return Text(text=INSTRUCTIONS.read_text(encoding="utf-8"))
+def get_instructions() -> Instructions:
+    """Get the agent's instructions for running the queue and working a claim."""
+    return Instructions(
+        queue=(INSTRUCTIONS / "queue.md").read_text(encoding="utf-8"),
+        claim=(INSTRUCTIONS / "claim.md").read_text(encoding="utf-8"),
+    )
+
+
+@app.get("/api/documents", operation_id="list_sections")
+def list_sections() -> list[SectionTitle]:
+    """List the sections of the policy wording and the claims manual."""
+    return [SectionTitle(**section.model_dump()) for section in documents.sections()]
+
+
+@app.get("/api/documents/search", operation_id="search_documents")
+def search_documents(query: str) -> list[SectionMatch]:
+    """Find the sections of the wording and the manual that match some words."""
+    return documents.search(query)
+
+
+@app.get("/api/documents/{document}/sections/{number}", operation_id="read_section")
+def read_section(document: str, number: int) -> Section:
+    """Read one section of the policy wording or the claims manual."""
+    return documents.section(document, number)
+
+
+@app.post("/api/runs", operation_id="start_queue_run")
+def start_queue_run(run: RunInput, db: Database) -> Run:
+    """Start a run over the queue, capped at a number of claims."""
+    return runs.one_run(db, runs.start(db, run.cap))
+
+
+@app.get("/api/runs/current", operation_id="get_current_run")
+def get_current_run(db: Database) -> Run | None:
+    """Get the latest run, with its to-do list."""
+    return runs.current(db)
+
+
+@app.post("/api/runs/{run_id}/todos", operation_id="save_todos")
+def save_todos(run_id: int, todos: TodosInput, db: Database) -> Run:
+    """Replace a run's to-do list."""
+    runs.save_todos(db, run_id, todos.todos)
+    return runs.one_run(db, run_id)
+
+
+@app.post("/api/runs/{run_id}/finish", operation_id="finish_run")
+def finish_run(run_id: int, finish: FinishInput, db: Database) -> Run:
+    """Finish a run with a summary, once no claim within its cap was missed."""
+    runs.finish(db, run_id, finish.summary)
+    return runs.one_run(db, run_id)
+
+
+@app.post("/api/runs/{run_id}/fail", operation_id="fail_queue_run")
+def fail_queue_run(run_id: int, db: Database) -> Run:
+    """End a run as failed and put back the claims it left in progress."""
+    runs.fail_run(db, run_id)
+    return runs.one_run(db, run_id)
 
 
 @app.get("/api/handlers", operation_id="list_handlers")
@@ -86,18 +142,17 @@ def list_handlers(db: Database) -> list[Handler]:
     return [Handler(**json.loads(row["record"])) for row in rows]
 
 
-@app.post("/api/claims/{claim_id}/start", operation_id="start_run")
-def start_run(claim_id: str, db: Database) -> Claim:
-    """Start work on a waiting claim, clearing the steps of any earlier run."""
-    rules.move(db, claim_id, "waiting", "in_progress")
-    db.execute("DELETE FROM steps WHERE claim_id = ?", [claim_id])
+@app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
+def start_claim(claim_id: str, start: StartInput, db: Database) -> Claim:
+    """Start work on a waiting claim within a run."""
+    runs.start_claim(db, claim_id, start.run_id)
     return claims.one_claim(db, claim_id)
 
 
-@app.post("/api/claims/{claim_id}/fail", operation_id="fail_run")
-def fail_run(claim_id: str, db: Database) -> Claim:
-    """Put a claim in progress back to waiting."""
-    rules.move(db, claim_id, "in_progress", "waiting")
+@app.post("/api/claims/{claim_id}/fail", operation_id="fail_claim")
+def fail_claim(claim_id: str, db: Database) -> Claim:
+    """Count a failed attempt on a claim in progress."""
+    runs.fail_claim(db, claim_id)
     return claims.one_claim(db, claim_id)
 
 

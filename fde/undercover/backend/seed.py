@@ -44,10 +44,10 @@ def seed() -> int:
 
 
 def seed_if_empty() -> None:
-    """Seed a database that has no tables yet."""
+    """Seed a database that has no tables yet, or the pilot's tables only."""
     with closing(connect()) as connection:
         seeded = connection.execute(
-            "SELECT 1 FROM sqlite_master WHERE name = 'claims'"
+            "SELECT 1 FROM sqlite_master WHERE name = 'runs'"
         ).fetchone()
     if not seeded:
         seed()
