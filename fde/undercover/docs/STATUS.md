@@ -2,7 +2,7 @@
 
 The pilot in `docs/PLAN.md` is built. On the pilot's model the agent matched the handlers' decision on 19 of the 25 claims, and their payout too on 18. It missed most claims that turn on the claims manual, which it hadn't seen.
 
-The harness in `docs/PLAN_HARNESS.md` is being built. Phases 1 to 4 are done: the backend keeps runs, attempts and the documents in sections, the agent works the queue through a queue agent and a fresh claim agent per claim, and the dashboard shows the current run, the sections each claim's agent read, and both sets of instructions. The live run capped at five claims is still to do.
+The harness in `docs/PLAN_HARNESS.md` is built. A queue agent plans each run as a to-do list and hands each claim to a fresh claim agent, which looks up the sections of the wording and the manual it needs. A run capped at five claims on DeepSeek V4.1 Flash took under two minutes: four claims approved and paid, one approved for $3,750 and waiting for sign-off. The harness's decisions haven't been compared with the handlers' yet.
 
 - `backend/`: the claims in SQLite, the operations that read them, the rules for decisions, sign-off and payment, runs over the queue, and the wording and the manual in numbered sections. The agent's instructions are in `backend/instructions/`
 - `agent/`: the UnderCover Agent. `agent/queue.py` plans a run and hands out claims; `agent/main.py` works one claim, looking up the sections it needs

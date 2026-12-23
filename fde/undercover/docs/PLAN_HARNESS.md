@@ -152,7 +152,7 @@ Success criteria:
 
 - [x] A Playwright test follows a run from its first to-do item to its summary on the queue page
 - [x] A Playwright test shows a claim left for a handler, and a claim page with its sections read
-- [ ] After `uv run -m backend.seed`, `uv run -m agent --cap 5` works five claims on DeepSeek V4.1 Flash on its own. The dashboard shows the to-do list filling in and ticked off, and each claim's steps with the sections read. The other 20 claims stay waiting
-- [ ] `npm run check` passes, with no rule or threshold loosened
+- [x] After `uv run -m backend.seed`, `uv run -m agent --cap 5` works five claims on DeepSeek V4.1 Flash on its own. The dashboard shows the to-do list filling in and ticked off, and each claim's steps with the sections read. The other 20 claims stay waiting
+- [x] `npm run check` passes, with no rule or threshold loosened
 
 As in the pilot, this proves the harness works, not that the decisions are right. Scoring them against `data/evals/` comes in a later build, or when you ask.
